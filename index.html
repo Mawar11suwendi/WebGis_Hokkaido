@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGIS Hokkaido</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { height: 100%; font-family: 'Inter', sans-serif; }
+        .container { display: flex; height: 100vh; }
+
+        /* ========== SIDEBAR ========== */
+        .sidebar {
+            width: 290px;
+            min-width: 290px;
+            background: #fff;
+            padding: 20px 16px;
+            overflow-y: auto;
+            border-right: 1px solid #e5e7eb;
+            z-index: 1000;
+        }
+        .sidebar-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 18px;
+            font-weight: 700;
+            color: #1e40af;
+            margin-bottom: 20px;
+        }
+        .section-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #6b7280;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .total-card {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        }
+        .total-card .number { font-size: 42px; font-weight: 800; line-height: 1; }
+        .total-card .label { font-size: 12px; opacity: 0.85; margin-top: 4px; }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        .stat-card {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 10px 8px;
+            text-align: center;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+        .stat-card .count { font-size: 22px; font-weight: 800; }
+        .stat-card .name { font-size: 9px; color: #6b7280; font-weight: 500; margin-top: 2px; }
+
+        /* ========== FILTER LAYER ========== */
+        .filter-section { margin-bottom: 16px; }
+        .filter-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+            user-select: none;
+        }
+        .filter-item:hover { background: #f0f4ff; border-color: #bfdbfe; }
+        .filter-item.disabled { opacity: 0.4; background: #f3f4f6; }
+        .filter-checkbox {
+            width: 18px; height: 18px;
+            border-radius: 4px;
+            border: 2px solid #d1d5db;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+        .filter-checkbox.checked { border-color: transparent; }
+        .filter-checkbox.checked::after { content: '✓'; color: #fff; font-size: 11px; font-weight: 700; }
+        .filter-icon { font-size: 16px; flex-shrink: 0; }
+        .filter-label { font-size: 12px; font-weight: 600; color: #374151; flex: 1; }
+        .filter-count {
+            font-size: 10px; font-weight: 700; color: #6b7280;
+            background: #e5e7eb; padding: 2px 7px; border-radius: 10px;
+        }
+        .divider { height: 1px; background: #e5e7eb; margin: 16px 0; }
+
+        /* ========== MAP ========== */
+        .map-wrapper { flex: 1; position: relative; }
+        #map { width: 100%; height: 100%; }
+
+        /* ========== MARKER ICON ========== */
+        .marker-icon {
+            display: flex; align-items: center; justify-content: center;
+            width: 30px; height: 30px;
+            border-radius: 50%;
+            border: 2.5px solid #fff;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+            font-size: 14px; line-height: 1;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .marker-icon:hover { transform: scale(1.25); }
+
+        /* ========== LEGEND ========== */
+        .legend-box {
+            padding: 12px 14px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+            line-height: 24px;
+            font-size: 11px;
+            max-width: 200px;
+        }
+        .legend-box h4 {
+            margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #1f2937;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .legend-row { display: flex; align-items: center; gap: 7px; padding: 1px 0; }
+        .legend-dot {
+            width: 12px; height: 12px; border-radius: 50%;
+            display: inline-block; flex-shrink: 0;
+            border: 2px solid rgba(0, 0, 0, 0.12);
+        }
+        .legend-rect {
+            width: 12px; height: 12px;
+            display: inline-block; flex-shrink: 0; border-radius: 3px;
+        }
+
+        /* ========== POPUP ========== */
+        .custom-popup .leaflet-popup-content-wrapper {
+            border-radius: 12px; padding: 0;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+        .custom-popup .leaflet-popup-content { margin: 0; min-width: 250px; }
+        .popup-header {
+            display: flex; align-items: center; gap: 10px;
+            padding: 14px 16px 10px;
+            border-bottom: 1px solid #f3f4f6;
+        }
+        .popup-header-icon {
+            width: 38px; height: 38px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; flex-shrink: 0;
+        }
+        .popup-header-text { flex: 1; }
+        .popup-badge {
+            display: inline-block; padding: 2px 8px; border-radius: 20px;
+            font-size: 9px; font-weight: 700; color: #fff;
+            text-transform: uppercase; letter-spacing: 0.3px;
+        }
+        .popup-name { font-size: 15px; font-weight: 700; color: #111827; margin-top: 4px; line-height: 1.3; }
+        .popup-body { padding: 10px 16px 14px; }
+        .popup-row {
+            display: flex; justify-content: space-between; padding: 4px 0;
+            font-size: 11px; border-bottom: 1px solid #f9fafb;
+        }
+        .popup-row:last-child { border-bottom: none; }
+        .popup-row-label { color: #9ca3af; }
+        .popup-row-value { color: #374151; font-weight: 600; max-width: 160px; text-align: right; word-break: break-all; }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 768px) {
+            .sidebar { width: 100%; min-width: unset; height: auto; max-height: 38vh; border-right: none; border-bottom: 1px solid #e5e7eb; }
+            .container { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+        <div class="sidebar-title">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            WebGIS Hokkaido
+        </div>
+
+        <!-- RINGKASAN DATA -->
+        <div class="section-label">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            RINGKASAN DATA
+        </div>
+
+        <div class="total-card">
+            <div class="number" id="totalCount">0</div>
+            <div class="label">Total Lokasi Ditampilkan</div>
+        </div>
+
+        <div class="stat-grid" id="statGrid"></div>
+
+        <div class="divider"></div>
+
+        <!-- FILTER LAYER -->
+        <div class="section-label">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            FILTER LAYER
+        </div>
+
+        <div class="filter-section" id="filterSection"></div>
+    </div>
+
+    <!-- MAP -->
+    <div class="map-wrapper">
+        <div id="map"></div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // ======================================================
+    //  KONFIGURASI KATEGORI
+    //  labelId = label Bahasa Indonesia untuk popup
+    // ======================================================
+    var categories = {
+        "university":  { label: "University",   labelId: "Universitas",       color: "#2563eb", icon: "🎓" },
+        "college":     { label: "College",      labelId: "Perguruan Tinggi",  color: "#f59e0b", icon: "📚" },
+        "school":      { label: "School",       labelId: "Sekolah",           color: "#10b981", icon: "🏫" },
+        "hospital":    { label: "Hospital",     labelId: "Rumah Sakit",       color: "#ef4444", icon: "🏥" },
+        "supermarket": { label: "Supermarket",  labelId: "Supermarket",       color: "#8b5cf6", icon: "🛒" },
+        "mosque":      { label: "Mosque",       labelId: "Masjid",            color: "#06b6d4", icon: "🕌" },
+        "shrine":      { label: "Shrine",       labelId: "Kuil Shinto",       color: "#ec4899", icon: "⛩️" },
+        "bus_stop":    { label: "Bus Stop",     labelId: "Halte Bus",         color: "#64748b", icon: "🚏" }
+    };
+
+    // Layer groups & visibility state
+    var layerGroups = {};
+    var layerVisible = {};
+    var categoryCounts = {};
+    for (var k in categories) {
+        layerGroups[k] = L.layerGroup();
+        layerVisible[k] = true;
+        categoryCounts[k] = 0;
+    }
+
+    // ======================================================
+    //  INISIALISASI PETA
+    // ======================================================
+    var map = L.map('map').setView([43.3, 142.0], 7);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
+        maxZoom: 19
+    }).addTo(map);
+
+    // Tambahkan semua layer group ke peta
+    for (var k in layerGroups) { layerGroups[k].addTo(map); }
+
+    // ======================================================
+    //  LEGENDA
+    // ======================================================
+    var legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function () {
+        var div = L.DomUtil.create('div', 'legend-box');
+        var html = '<h4>☰ Kategori Lokasi</h4>';
+        for (var key in categories) {
+            var c = categories[key];
+            html += '<div class="legend-row"><span class="legend-dot" style="background:' + c.color + ';"></span>' + c.icon + ' ' + c.labelId + '</div>';
+        }
+        html += '<div class="legend-row" style="margin-top:4px;"><span class="legend-rect" style="background:rgba(255,80,80,0.15);border:2px solid #ef4444;"></span> Batas Wilayah</div>';
+        div.innerHTML = html;
+        return div;
+    };
+    legend.addTo(map);
+
+    // ======================================================
+    //  ICON MARKER
+    // ======================================================
+    function createCategoryIcon(cat) {
+        return L.divIcon({
+            className: '',
+            html: '<div class="marker-icon" style="background:' + cat.color + ';">' + cat.icon + '</div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+            popupAnchor: [0, -17]
+        });
+    }
+
+    // ======================================================
+    //  POPUP (Bahasa Indonesia)
+    // ======================================================
+    function createPopupContent(p, cat, amenity) {
+        var badgeColor = cat ? cat.color : '#9ca3af';
+        var jenisId    = cat ? cat.labelId : amenity;
+        var badgeIcon  = cat ? cat.icon : '📍';
+
+        // Tentukan nama: prioritas name_en > name > "(Tanpa Nama)"
+        var nama = p.name_en || p.name || '(Tanpa Nama)';
+
+        var html = '<div class="popup-header">';
+        html += '<div class="popup-header-icon" style="background:' + badgeColor + '22;">' + badgeIcon + '</div>';
+        html += '<div class="popup-header-text">';
+        html += '<div class="popup-badge" style="background:' + badgeColor + ';">' + jenisId + '</div>';
+        html += '<div class="popup-name">' + nama + '</div>';
+        html += '</div></div>';
+
+        html += '<div class="popup-body">';
+        html += '<div class="popup-row"><span class="popup-row-label">Jenis Tempat</span><span class="popup-row-value">' + jenisId + '</span></div>';
+
+        if (p.name && p.name !== nama) {
+            html += '<div class="popup-row"><span class="popup-row-label">Nama Asli</span><span class="popup-row-value">' + p.name + '</span></div>';
+        }
+        if (p.osm_id) html += '<div class="popup-row"><span class="popup-row-label">ID OSM</span><span class="popup-row-value">' + p.osm_id + '</span></div>';
+        if (p.osm_type) html += '<div class="popup-row"><span class="popup-row-label">Tipe OSM</span><span class="popup-row-value">' + p.osm_type + '</span></div>';
+        if (p.capacity) html += '<div class="popup-row"><span class="popup-row-label">Kapasitas</span><span class="popup-row-value">' + p.capacity + '</span></div>';
+        if (p.operator) html += '<div class="popup-row"><span class="popup-row-label">Operator</span><span class="popup-row-value">' + p.operator + '</span></div>';
+        if (p.opening_hours) html += '<div class="popup-row"><span class="popup-row-label">Jam Buka</span><span class="popup-row-value">' + p.opening_hours + '</span></div>';
+        if (p.isced_level) html += '<div class="popup-row"><span class="popup-row-label">ISCED Level</span><span class="popup-row-value">' + p.isced_level + '</span></div>';
+
+        html += '</div>';
+        return html;
+    }
+
+    // ======================================================
+    //  TOGGLE LAYER
+    // ======================================================
+    function toggleLayer(amenity) {
+        layerVisible[amenity] = !layerVisible[amenity];
+        var el = document.getElementById('filter-' + amenity);
+        var cb = el.querySelector('.filter-checkbox');
+        if (layerVisible[amenity]) {
+            map.addLayer(layerGroups[amenity]);
+            el.classList.remove('disabled');
+            cb.classList.add('checked');
+        } else {
+            map.removeLayer(layerGroups[amenity]);
+            el.classList.add('disabled');
+            cb.classList.remove('checked');
+        }
+        updateVisibleCount();
+    }
+
+    function updateVisibleCount() {
+        var total = 0;
+        for (var k in layerGroups) {
+            if (layerVisible[k]) total += categoryCounts[k];
+        }
+        document.getElementById('totalCount').textContent = total;
+    }
+
+    // ======================================================
+    //  FUNGSI: Tambah features ke layer group
+    // ======================================================
+    function addFeaturesToLayer(features, amenityKey) {
+        var cat = categories[amenityKey];
+        if (!cat) return;
+        features.forEach(function (f) {
+            var p = f.properties;
+            var geomType = f.geometry.type;
+            if (geomType === 'Point') {
+                var latlng = L.latLng(f.geometry.coordinates[1], f.geometry.coordinates[0]);
+                var marker = L.marker(latlng, { icon: createCategoryIcon(cat) });
+                marker.bindPopup(createPopupContent(p, cat, amenityKey), { className: 'custom-popup', maxWidth: 300 });
+                layerGroups[amenityKey].addLayer(marker);
+            } else if (geomType === 'Polygon' || geomType === 'MultiPolygon') {
+                var poly = L.geoJSON(f, {
+                    style: { color: cat.color, weight: 2, fillColor: cat.color, fillOpacity: 0.2 },
+                    onEachFeature: function (feature, layer) {
+                        layer.bindPopup(createPopupContent(feature.properties, cat, amenityKey), { className: 'custom-popup', maxWidth: 300 });
+                    }
+                });
+                layerGroups[amenityKey].addLayer(poly);
+            }
+        });
+        categoryCounts[amenityKey] += features.length;
+    }
+
+    // ======================================================
+    //  UPDATE SIDEBAR (stat grid + filter)
+    // ======================================================
+    function updateSidebar() {
+        // Stat grid
+        var gridHtml = '';
+        for (var key in categories) {
+            var cat = categories[key];
+            var count = categoryCounts[key] || 0;
+            gridHtml += '<div class="stat-card"><div class="count" style="color:' + cat.color + ';">' + count + '</div><div class="name">' + cat.icon + ' ' + cat.labelId + '</div></div>';
+        }
+        document.getElementById('statGrid').innerHTML = gridHtml;
+
+        // Filter items
+        var filterHtml = '';
+        for (var key in categories) {
+            var cat = categories[key];
+            var count = categoryCounts[key] || 0;
+            filterHtml += '<div class="filter-item" id="filter-' + key + '" onclick="toggleLayer(\'' + key + '\')">';
+            filterHtml += '<div class="filter-checkbox checked" style="background:' + cat.color + ';"></div>';
+            filterHtml += '<span class="filter-icon">' + cat.icon + '</span>';
+            filterHtml += '<span class="filter-label">' + cat.labelId + '</span>';
+            filterHtml += '<span class="filter-count">' + count + '</span>';
+            filterHtml += '</div>';
+        }
+        document.getElementById('filterSection').innerHTML = filterHtml;
+
+        updateVisibleCount();
+    }
+
+    // ======================================================
+    //  MUAT CLIPPING BOUNDARY
+    // ======================================================
+    fetch('Data/clipping_boundary.geojson')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            var gf = { "type": "Feature", "geometry": data, "properties": { "name": "Clipping Boundary" } };
+            if (data.type === "FeatureCollection" || data.type === "Feature") gf = data;
+            L.geoJSON(gf, {
+                style: { color: '#ef4444', weight: 2, dashArray: '6 4', fillColor: '#fecaca', fillOpacity: 0.06 },
+                onEachFeature: function (feature, layer) {
+                    layer.bindPopup(
+                        '<div class="popup-header"><div class="popup-header-icon" style="background:#fef2f2;">📍</div><div class="popup-header-text"><div class="popup-badge" style="background:#ef4444;">Batas Wilayah</div><div class="popup-name">Clipping Boundary</div></div></div><div class="popup-body"><div class="popup-row"><span class="popup-row-label">Deskripsi</span><span class="popup-row-value">Batas area analisis Hokkaido</span></div></div>',
+                        { className: 'custom-popup', maxWidth: 280 }
+                    );
+                }
+            }).addTo(map);
+        }).catch(function (e) { console.error('Boundary error:', e); });
+
+    // ======================================================
+    //  MUAT SEMUA DATA
+    //  File 1: QGIS_Hokkaido.geojson (university, college, school)
+    //  File 2-6: hospital, supermarket, mosque, shrine, bus_stop
+    // ======================================================
+    var dataFiles = [
+        { file: 'Data/QGIS_Hokkaido.geojson', amenityFromProperty: true },
+        { file: 'Data/hospital.geojson',       amenityFromProperty: false, amenity: 'hospital' },
+        { file: 'Data/supermarket.geojson',    amenityFromProperty: false, amenity: 'supermarket' },
+        { file: 'Data/mosque.geojson',         amenityFromProperty: false, amenity: 'mosque' },
+        { file: 'Data/shrine.geojson',         amenityFromProperty: false, amenity: 'shrine' },
+        { file: 'Data/bus_stop.geojson',       amenityFromProperty: false, amenity: 'bus_stop' }
+    ];
+
+    var loadedCount = 0;
+
+    dataFiles.forEach(function (df) {
+        fetch(df.file)
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var features = data.features || [];
+
+                if (df.amenityFromProperty) {
+                    // QGIS_Hokkaido: group features by amenity property
+                    var grouped = {};
+                    features.forEach(function (f) {
+                        var a = f.properties.amenity || 'other';
+                        if (!grouped[a]) grouped[a] = [];
+                        grouped[a].push(f);
+                    });
+                    for (var a in grouped) {
+                        if (categories[a]) addFeaturesToLayer(grouped[a], a);
+                    }
+                } else {
+                    // Single-category file
+                    addFeaturesToLayer(features, df.amenity);
+                }
+
+                loadedCount++;
+                if (loadedCount === dataFiles.length) {
+                    updateSidebar();
+                }
+            })
+            .catch(function (e) {
+                console.warn('Gagal memuat ' + df.file + ':', e);
+                loadedCount++;
+                if (loadedCount === dataFiles.length) {
+                    updateSidebar();
+                }
+            });
+    });
+</script>
+
+</body>
+</html>
